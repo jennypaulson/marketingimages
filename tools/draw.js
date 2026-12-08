@@ -187,6 +187,7 @@ function drawStatShot(canvas, ctx, g, story, W, H, z, acc, fmt){
   if (!shot) loadPhoto(g.screenshot).then(im=>{ if (im && canvas.isConnected !== false) drawBrand(canvas, g, null, fmt); });
   ctx.fillStyle = g.bg || "#000000"; ctx.fillRect(0,0,W,H); texture(ctx, W, H, 0.045); ctx.fillStyle = "#ff6600"; ctx.fillRect(0,0,10,H);
   if (g.pill) pillAt(ctx, g.pill, 1008, story ? 260 : 52, 40*z, 22*z, "right");
+  if (g.headlineEqual) return drawStatShotEqual(canvas, ctx, g, story, W, H, z, acc, shot);
   const lines = g.headline || [""], colW = story ? 920 : 470, cx = 80;
   let bs = g.headlineMax || (story ? 150 : 150); for (; bs > 50; bs -= 4){ ctx.font = `800 ${bs}px ${BFONT}`; if (ctx.measureText(lines[0]).width <= colW) break; }
   const rest = lines.slice(1), r = rest.length ? fitWrapped(ctx, rest, 800, story ? 72 : 60, 28, colW, story ? 2 : 4) : null;
@@ -205,4 +206,34 @@ function drawStatShot(canvas, ctx, g, story, W, H, z, acc, fmt){
     ctx.drawImage(shot, box.x + (box.w - dw)/2, box.y + (box.h - dh)/2, dw, dh); }
   if (g.logo){ const lh = story ? 104 : 80, ly = H - (story ? 300 + lh : 112); drawLogo(ctx, 72, ly, lh, "dark", "left");
     ctx.font = `400 ${Math.round(26*z)}px ${BFONT}`; ctx.fillStyle = "#a6a6a6"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 1008, ly + lh/2); }
+}
+
+// headlineEqual: true (user, 2026-12-08: "No heat" top line, "School opens in 60 minutes" under it, same font size).
+// Every headline line is drawn at one shared size, each on a single line across the full width; the orange underline,
+// supportLine (left) and phone screenshot (right) sit below. Story: headline, underline, support, then the phone.
+function drawStatShotEqual(canvas, ctx, g, story, W, H, z, acc, shot){
+  const lines = g.headline || [""], cx = 80, fullW = 920;
+  let hs = g.headlineMax || (story ? 104 : 92);
+  for (; hs > 40; hs -= 2){ ctx.font = `800 ${hs}px ${BFONT}`; if (lines.every(l => ctx.measureText(l).width <= fullW)) break; }
+  const lh = Math.round(hs*1.12), headH = lh*(lines.length-1) + hs;
+  const subW = story ? fullW : 440;
+  const sub = g.supportLine ? fitWrapped(ctx, [g.supportLine], 500, story ? 44 : 36, 22, subW, story ? 3 : 5) : null;
+  const subH = sub ? sub.lines.length*sub.s*1.3 : 0;
+  const logoTop = story ? H - 300 - 104 : H - 112;
+  const areaTop = story ? 370 : 140, areaBot = logoTop - 40;
+  // phone size: square = right column 460 wide; story = full width under the support line
+  let pw = 0, ph = 0;
+  if (shot){ const maxW = story ? 680 : 460, maxH = story ? (areaBot - areaTop - headH - 82 - subH - 50) : (areaBot - areaTop - headH - 82);
+    const sc = Math.min(maxW/shot.width, maxH/shot.height); pw = shot.width*sc; ph = shot.height*sc; }
+  const rowH = story ? subH + (shot ? 50 + ph : 0) : Math.max(subH, ph);
+  const total = headH + 34 + 8 + 40 + rowH;
+  const top = areaTop + Math.max(0, (areaBot - areaTop - total)/2);
+  ctx.font = `800 ${hs}px ${BFONT}`; ctx.textBaseline = "alphabetic";
+  lines.forEach((l,i)=>drawWordsLeft(ctx, l, cx, top + hs*0.82 + i*lh, "#fff", acc));
+  let y = top + headH + 34;
+  ctx.fillStyle = "#ff6600"; ctx.fillRect(cx, y, story ? 300 : 200, 8); y += 8 + 40;
+  if (sub){ ctx.font = `500 ${sub.s}px ${BFONT}`; ctx.textBaseline = "top"; sub.lines.forEach((l,i)=>drawWordsLeft(ctx, l, cx, y + i*sub.s*1.3, "#e6e6e6", new Set())); }
+  if (shot){ if (story) ctx.drawImage(shot, 80 + (920 - pw)/2, y + subH + 50, pw, ph); else ctx.drawImage(shot, 560 + (460 - pw)/2, y - 10, pw, ph); }
+  if (g.logo){ const lh2 = story ? 104 : 80, ly = H - (story ? 300 + lh2 : 112); drawLogo(ctx, 72, ly, lh2, "dark", "left");
+    ctx.font = `400 ${Math.round(26*z)}px ${BFONT}`; ctx.fillStyle = "#a6a6a6"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 1008, ly + lh2/2); }
 }
