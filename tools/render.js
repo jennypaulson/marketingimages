@@ -26,6 +26,14 @@ for (const s of specs) {
     const mime = fp.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
     s.graphic = Object.assign({}, s.graphic, {photo: `data:${mime};base64,` + fs.readFileSync(fp).toString('base64')});
   }
+  // graphic.screenshot (stat style): a marketingimages library URL or private: path, embedded from the local clone.
+  const sc = s.graphic && s.graphic.screenshot;
+  if (sc && !sc.startsWith('data:')) {
+    const pub = 'https://raw.githubusercontent.com/jennypaulson/marketingimages/main/';
+    const fp = sc.startsWith('private:') ? path.join(PRIVATE_MEDIA, sc.slice(8)) : sc.startsWith(pub) ? path.join(__dirname, '..', sc.slice(pub.length)) : null;
+    if (fp) { const mime = fp.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      s.graphic = Object.assign({}, s.graphic, {screenshot: `data:${mime};base64,` + fs.readFileSync(fp).toString('base64')}); }
+  }
 }
 const DRAW = "const FONT = '\"Helvetica Neue\", Helvetica, Arial, sans-serif';\n" + fs.readFileSync(path.join(__dirname, 'draw.js'), 'utf8');
 const fontCss = ['400','500','600','700','800'].map(w => {
@@ -43,6 +51,7 @@ const fontCss = ['400','500','600','700','800'].map(w => {
     for (const fmt of brand ? ['square', 'story'] : ['square']) {
       const url = await p.evaluate(async ([g, fmt]) => {
         const c = document.getElementById('c'); const im = g.photo ? await loadPhoto(g.photo) : null;
+        if (g.screenshot && !(await loadPhoto(g.screenshot))) throw new Error('screenshot did not load');
         if (g.photo && !im) throw new Error('photo did not load: ' + g.photo);
         drawGraphic(c, g, im, fmt); return c.toDataURL('image/png');
       }, [s.graphic, fmt]);

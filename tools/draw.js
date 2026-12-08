@@ -1,8 +1,8 @@
 /* ---------- graphic renderer (1080x1080) v2: accent words + photo layout ---------- */
-const PHOTOS = {};
+const PHOTOS = {}, LOADED = {};
 function loadPhoto(url){
   if (String(url).startsWith('private:')) return Promise.resolve(null); // private stock: only the agent's render can show it
-  if (!PHOTOS[url]) PHOTOS[url] = new Promise(res=>{ const im = new Image(); im.crossOrigin = "anonymous"; im.onload = ()=>res(im); im.onerror = ()=>res(null); im.src = url; });
+  if (!PHOTOS[url]) PHOTOS[url] = new Promise(res=>{ const im = new Image(); im.crossOrigin = "anonymous"; im.onload = ()=>{ LOADED[url] = im; res(im); }; im.onerror = ()=>res(null); im.src = url; });
   return PHOTOS[url];
 }
 function fitSize(ctx, lines, weight, max, maxW){ let s = max; while (s > 20){ ctx.font = `${weight} ${s}px ${FONT}`; if (lines.every(l => ctx.measureText(l).width <= maxW)) break; s -= 2; } return s; }
@@ -81,6 +81,7 @@ function drawBrand(canvas, g, photo, fmt){
   canvas.width = W; canvas.height = H; ctx.textBaseline = "alphabetic";
   if (g.photo && !photo){ loadPhoto(g.photo).then(im=>{ if (im && canvas.isConnected !== false) drawBrand(canvas, g, im, fmt); }); }
   if (typeof document !== "undefined" && document.fonts && !brandFontsReady()){ Promise.all(["400","500","700","800"].map(w=>document.fonts.load(`${w} 40px Poppins`))).then(()=>{ if (brandFontsReady()) drawBrand(canvas, g, photo, fmt); }).catch(()=>{}); }
+  if (g.style === "stat" && g.screenshot) return drawStatShot(canvas, ctx, g, story, W, H, z, acc, fmt);
   if (g.style === "stat"){
     ctx.fillStyle = g.bg || "#000000"; ctx.fillRect(0,0,W,H);
     if (photo){ const s = Math.max(W/photo.width, H/photo.height); ctx.drawImage(photo, (W-photo.width*s)*(g.photoFocusX??0.5), (H-photo.height*s)*(g.photoFocusY??0.4), photo.width*s, photo.height*s); ctx.fillStyle = `rgba(0,0,0,${g.overlay ?? 0.78})`; ctx.fillRect(0,0,W,H); }
@@ -176,3 +177,32 @@ function drawHero(ctx, g, photo, story, W, H, z, acc){
   ctx.font = `600 ${Math.round(28*z)}px ${BFONT}`; ctx.fillStyle = "#ffffff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 80, footY);
 }
 function drawGraphic(canvas, g, photoImg, fmt){ if (g && (g.style === "statement" || g.style === "stat")) return drawBrand(canvas, g, photoImg, fmt); return drawClassic(canvas, g, photoImg); }
+
+// stat + real product screenshot (user, 2026-12-08: fill the empty space on black stat graphics with a real IndusTrack
+// mobile screen, not stock photos). graphic.screenshot = image URL of a phone mockup (transparent PNG). Square: text column
+// left, phone right. Story: text on top, phone below (inside the 250px safe zones). headline[0] is the big line; further
+// headline lines are a second, smaller bold line set (e.g. ["No heat.", "School opens in 60 minutes."]).
+function drawStatShot(canvas, ctx, g, story, W, H, z, acc, fmt){
+  const shot = LOADED[g.screenshot] || null;
+  if (!shot) loadPhoto(g.screenshot).then(im=>{ if (im && canvas.isConnected !== false) drawBrand(canvas, g, null, fmt); });
+  ctx.fillStyle = g.bg || "#000000"; ctx.fillRect(0,0,W,H); texture(ctx, W, H, 0.045); ctx.fillStyle = "#ff6600"; ctx.fillRect(0,0,10,H);
+  if (g.pill) pillAt(ctx, g.pill, 1008, story ? 260 : 52, 40*z, 22*z, "right");
+  const lines = g.headline || [""], colW = story ? 920 : 470, cx = 80;
+  let bs = g.headlineMax || (story ? 150 : 150); for (; bs > 50; bs -= 4){ ctx.font = `800 ${bs}px ${BFONT}`; if (ctx.measureText(lines[0]).width <= colW) break; }
+  const rest = lines.slice(1), r = rest.length ? fitWrapped(ctx, rest, 800, story ? 72 : 60, 28, colW, story ? 2 : 4) : null;
+  const sub = g.supportLine ? fitWrapped(ctx, [g.supportLine], 500, story ? 38 : 32, 22, colW, story ? 2 : 5) : null;
+  const blk = [];
+  blk.push({h: bs*0.86, gap: r ? 14 : 30, draw:y=>{ ctx.font = `800 ${bs}px ${BFONT}`; ctx.textBaseline = "alphabetic"; drawWordsLeft(ctx, lines[0], cx, y + bs*0.78, "#fff", acc); }});
+  if (r) blk.push({h: r.lines.length*r.s*1.14, gap: 34, draw:y=>{ ctx.font = `800 ${r.s}px ${BFONT}`; ctx.textBaseline = "top"; r.lines.forEach((l,i)=>drawWordsLeft(ctx, l, cx, y + i*r.s*1.14, "#fff", acc)); }});
+  blk.push({h: 8, gap: 34, draw:y=>{ ctx.fillStyle = "#ff6600"; ctx.fillRect(cx, y, story ? 300 : 200, 8); }});
+  if (sub) blk.push({h: sub.lines.length*sub.s*1.3, gap: 0, draw:y=>{ ctx.font = `500 ${sub.s}px ${BFONT}`; ctx.textBaseline = "top"; sub.lines.forEach((l,i)=>drawWordsLeft(ctx, l, cx, y + i*sub.s*1.3, "#e6e6e6", new Set())); }});
+  blk[blk.length-1].gap = 0; const total = blk.reduce((a,b)=>a+b.h+b.gap,0);
+  let top, box;
+  if (story){ top = 330; box = {x: 80, y: top + total + 60, w: 920, h: (H - 250 - 104 - 90) - (top + total + 60)}; }
+  else { const t0 = 130, b0 = 930; top = t0 + Math.max(0, (b0 - t0 - total)/2); box = {x: 590, y: 120, w: 430, h: 830}; }
+  let y = top; blk.forEach(b=>{ b.draw(y); y += b.h + b.gap; });
+  if (shot){ const s = Math.min(box.w/shot.width, box.h/shot.height), dw = shot.width*s, dh = shot.height*s;
+    ctx.drawImage(shot, box.x + (box.w - dw)/2, box.y + (box.h - dh)/2, dw, dh); }
+  if (g.logo){ const lh = story ? 104 : 80, ly = H - (story ? 300 + lh : 112); drawLogo(ctx, 72, ly, lh, "dark", "left");
+    ctx.font = `400 ${Math.round(26*z)}px ${BFONT}`; ctx.fillStyle = "#a6a6a6"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 1008, ly + lh/2); }
+}
