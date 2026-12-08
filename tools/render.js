@@ -2,7 +2,8 @@
 // Usage: node tools/render.js specs.json out_dir
 //   specs.json = [{"id":"2026-10-05-mon","graphic":{...}}, ...]
 //   -> out_dir/<id>.png (1080x1080) and, for the brand styles, out_dir/<id>-story.png (1080x1920)
-// Styles: graphic.style "statement" (blue, quote marks, big left-aligned headline) or "stat" (black,
+// Styles: graphic.style "parts" (black, headline + 2 to 4 connected cards: parts [{label, note}] + supportLine; user 2026-12-08),
+// "statement" (blue, quote marks, big left-aligned headline) or "stat" (black,
 // huge number/word, orange underline, bullets). No style = the older centered ALL-CAPS layout.
 // Shared spec fields: headline [lines], accent [words in orange], pill, question (comment box),
 // supportLine, muted, checklist, photo (https URL; raw.githubusercontent.com/jennypaulson/marketingimages/main/library/...),
@@ -47,7 +48,7 @@ const fontCss = ['400','500','600','700','800'].map(w => {
   await p.evaluate(async () => { await Promise.all(['400','500','700','800'].map(w => document.fonts.load(`${w} 40px Poppins`))); });
   fs.mkdirSync(outDir, {recursive: true});
   for (const s of specs) {
-    const brand = s.graphic && (s.graphic.style === 'statement' || s.graphic.style === 'stat');
+    const brand = s.graphic && (s.graphic.style === 'statement' || s.graphic.style === 'stat' || s.graphic.style === 'parts');
     for (const fmt of brand ? ['square', 'story'] : ['square']) {
       const url = await p.evaluate(async ([g, fmt]) => {
         const c = document.getElementById('c'); const im = g.photo ? await loadPhoto(g.photo) : null;

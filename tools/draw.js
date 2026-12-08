@@ -82,6 +82,7 @@ function drawBrand(canvas, g, photo, fmt){
   if (g.photo && !photo){ loadPhoto(g.photo).then(im=>{ if (im && canvas.isConnected !== false) drawBrand(canvas, g, im, fmt); }); }
   if (typeof document !== "undefined" && document.fonts && !brandFontsReady()){ Promise.all(["400","500","700","800"].map(w=>document.fonts.load(`${w} 40px Poppins`))).then(()=>{ if (brandFontsReady()) drawBrand(canvas, g, photo, fmt); }).catch(()=>{}); }
   if (g.style === "stat" && g.screenshot) return drawStatShot(canvas, ctx, g, story, W, H, z, acc, fmt);
+  if (g.style === "parts") return drawParts(ctx, g, story, W, H, z, acc);
   if (g.style === "stat"){
     ctx.fillStyle = g.bg || "#000000"; ctx.fillRect(0,0,W,H);
     if (photo){ const s = Math.max(W/photo.width, H/photo.height); ctx.drawImage(photo, (W-photo.width*s)*(g.photoFocusX??0.5), (H-photo.height*s)*(g.photoFocusY??0.4), photo.width*s, photo.height*s); ctx.fillStyle = `rgba(0,0,0,${g.overlay ?? 0.78})`; ctx.fillRect(0,0,W,H); }
@@ -176,7 +177,7 @@ function drawHero(ctx, g, photo, story, W, H, z, acc){
   if (sub){ y += lhh*f.lines.length + (story ? 30 : 18); ctx.font = `500 ${sub.s}px ${BFONT}`; sub.lines.forEach((l,i)=>drawWordsLeft(ctx, l, 80, y + i*sub.s*1.3, "#dbe5ff", new Set())); }
   ctx.font = `600 ${Math.round(28*z)}px ${BFONT}`; ctx.fillStyle = "#ffffff"; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 80, footY);
 }
-function drawGraphic(canvas, g, photoImg, fmt){ if (g && (g.style === "statement" || g.style === "stat")) return drawBrand(canvas, g, photoImg, fmt); return drawClassic(canvas, g, photoImg); }
+function drawGraphic(canvas, g, photoImg, fmt){ if (g && (g.style === "statement" || g.style === "stat" || g.style === "parts")) return drawBrand(canvas, g, photoImg, fmt); return drawClassic(canvas, g, photoImg); }
 
 // stat + real product screenshot (user, 2026-12-08: fill the empty space on black stat graphics with a real IndusTrack
 // mobile screen, not stock photos). graphic.screenshot = image URL of a phone mockup (transparent PNG). Square: text column
@@ -236,4 +237,34 @@ function drawStatShotEqual(canvas, ctx, g, story, W, H, z, acc, shot){
   if (shot){ if (story) ctx.drawImage(shot, 80 + (920 - pw)/2, y + subH + 50, pw, ph); else ctx.drawImage(shot, 560 + (460 - pw)/2, y - 10, pw, ph); }
   if (g.logo){ const lh2 = story ? 104 : 80, ly = H - (story ? 300 + lh2 : 112); drawLogo(ctx, 72, ly, lh2, "dark", "left");
     ctx.font = `400 ${Math.round(26*z)}px ${BFONT}`; ctx.fillStyle = "#a6a6a6"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 1008, ly + lh2/2); }
+}
+
+// style "parts" (user, 2026-12-08): a simple visual of 2 to 4 separate things (for example service contact, service location,
+// billing office) instead of a photo or a text-only graphic. Black, white and orange. Headline top-left, the parts as connected
+// cards (a row on square, a column on story), one supporting sentence, logo bottom. No question box.
+function drawParts(ctx, g, story, W, H, z, acc){
+  ctx.fillStyle = g.bg || "#000000"; ctx.fillRect(0,0,W,H); texture(ctx, W, H, 0.04); ctx.fillStyle = "#ff6600"; ctx.fillRect(0,0,10,H);
+  if (g.pill) pillAt(ctx, g.pill, 1008, story ? 70 : 52, 40*z, 22*z, "right");
+  const f = fitWrapped(ctx, g.headline || [""], 800, g.headlineMax || (story ? 104 : 74), 40, 920, story ? 5 : 3), lh = Math.round(f.s*1.12);
+  const np = Math.max(1, (g.parts || []).slice(0, 4).length), sfm = g.supportLine ? fitWrapped(ctx, [g.supportLine], 500, story ? 46 : 36, 20, 920, 3) : null;
+  const contentH = lh*f.lines.length + (story ? 80 : 50) + (story ? np*190 + (np-1)*60 + 30 : 230 + 56) + (sfm ? sfm.lines.length*sfm.s*1.3 : 0);
+  const minTop = story ? 190 : 120, logoTop = H - (story ? 170 : 112) - (story ? 60 : 40), top = Math.max(minTop, minTop + (logoTop - minTop - contentH)/2);
+  ctx.textBaseline = "top"; ctx.font = `800 ${f.s}px ${BFONT}`; f.lines.forEach((l,i)=>drawWordsLeft(ctx, l, 80, top + i*lh, "#fff", acc));
+  let y = top + lh*f.lines.length + (story ? 80 : 50);
+  const parts = (g.parts || []).slice(0, 4), n = parts.length || 1;
+  const cardFill = "#141414", edge = "#ff6600";
+  const label = (p, x, yy, w, h)=>{ ctx.fillStyle = cardFill; roundRect(ctx, x, yy, w, h, 18); ctx.fill(); ctx.strokeStyle = edge; ctx.lineWidth = 3; roundRect(ctx, x, yy, w, h, 18); ctx.stroke();
+    const lf = fitWrapped(ctx, [p.label || ""], 700, story ? 52 : 34, 20, w - 40, 2); ctx.font = `700 ${lf.s}px ${BFONT}`; ctx.fillStyle = "#fff"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    const nh = p.note ? (story ? 38 : 26) : 0, blockH = lf.lines.length*lf.s*1.15 + (p.note ? nh*1.3 + 10 : 0); let ty = yy + (h - blockH)/2;
+    lf.lines.forEach((l,i)=>{ ctx.font = `700 ${lf.s}px ${BFONT}`; ctx.fillStyle = "#fff"; ctx.fillText(l, x + 22, ty + i*lf.s*1.15); }); ty += lf.lines.length*lf.s*1.15 + 10;
+    if (p.note){ const nf = fitWrapped(ctx, [p.note], 400, nh, 16, w - 40, 2); ctx.font = `400 ${nf.s}px ${BFONT}`; ctx.fillStyle = "#bdbdbd"; nf.lines.forEach((l,i)=>ctx.fillText(l, x + 22, ty + i*nf.s*1.25)); } };
+  if (!story){ const gap = 44, w = (920 - gap*(n-1))/n, h = 230;
+    parts.forEach((p,i)=>{ const x = 80 + i*(w+gap); label(p, x, y, w, h); if (i < n-1){ ctx.strokeStyle = edge; ctx.lineWidth = 4; ctx.setLineDash([8,8]); ctx.beginPath(); ctx.moveTo(x + w + 4, y + h/2); ctx.lineTo(x + w + gap - 4, y + h/2); ctx.stroke(); ctx.setLineDash([]); } });
+    y += h + 56; }
+  else { const h = 190, gap = 60;
+    parts.forEach((p,i)=>{ label(p, 80, y, 920, h); if (i < n-1){ ctx.strokeStyle = edge; ctx.lineWidth = 5; ctx.setLineDash([10,10]); ctx.beginPath(); ctx.moveTo(W/2, y + h + 4); ctx.lineTo(W/2, y + h + gap - 4); ctx.stroke(); ctx.setLineDash([]); } y += h + gap; });
+    y += 30; }
+  if (g.supportLine){ const sf = fitWrapped(ctx, [g.supportLine], 500, story ? 46 : 36, 20, 920, 3); ctx.font = `500 ${sf.s}px ${BFONT}`; ctx.textBaseline = "top"; sf.lines.forEach((l,i)=>drawWordsLeft(ctx, l, 80, y + i*sf.s*1.3, "#fff", new Set())); }
+  const lhh = story ? 104 : 80, ly = H - (story ? 170 : 112); drawLogo(ctx, 72, ly, lhh, "dark", "left");
+  ctx.font = `400 ${Math.round(26*z)}px ${BFONT}`; ctx.fillStyle = "#a6a6a6"; ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillText(g.footer || "industrack.com", 1008, ly + lhh/2); ctx.textAlign = "left";
 }
